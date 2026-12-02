@@ -195,7 +195,7 @@ class DagBuilder:
         if len(s) == 0:
             raise ValueError("min_n requires at least 1 argument")
         elif len(s) == 1:
-            return args[0]
+            return s[0]
         else:
             return self._get(("MinN", s), DAGMinN(s))
 
@@ -204,8 +204,10 @@ class DagBuilder:
 
     def max_n(self, args: Iterable[DAGId]) -> DAGId:
         s = tuple(sorted(set(args)))
-        if len(s) <= 1:
-            raise ValueError("max_n requires at least 2 arguments")
+        if not s:
+            raise ValueError("max_n requires at least 1 argument")
+        if len(s) == 1:
+            return s[0]
         return self._get(("MaxN", s), DAGMaxN(s))
 
     def reachavoid(self, reach: DAGId, stay: DAGId) -> DAGId:
@@ -457,7 +459,7 @@ def lower_ir_to_dag(
     # Ugly hack to handle U( ... || ... )
     match root_node:
         case Nary(kind=NaryKind.OR, args=args, span=_):
-            assert nested, "Top-level must contain only UNTIL/GLOBALLY unless nested, got OR"
+            # Single-player sup distributes over a pointwise max, including at the root.
             return oswin_fix(irb, root, dag)
         case _:
             pass

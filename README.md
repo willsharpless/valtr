@@ -63,6 +63,68 @@ temporal_tree.plot(filepath="temporal_tree.png", show=False)
 value_tree.plot(filepath="value_tree.png", show=False)
 ```
 
+## Two-player game decomposition for VDPPO
+
+`valtr.valtr.to_dag` accepts `mode="game"` to build the reach-avoid DAG for the
+inf–sup value in Theorem 2 of *Exact Decomposition of Value Functions for
+Two-Player Games in Hamilton-Jacobi Reachability*. The default mode is
+`"single_player"`. Both return the usual `(DagBuilder, root_id)` pair.
+
+```python
+from valtr.valtr import to_dag
+
+spec = "F (F a && F b) || F (F c && F d)"
+single, single_root = to_dag(spec)
+raw, raw_root = to_dag(spec, mode="game", transform_dag=False)
+game, game_root = to_dag(spec, mode="game")
+```
+
+Write `F a` or `F(a)` for eventually reaching predicate `a`. The lexer treats
+`Fa` as one identifier. The game compiler supports AND/OR lattices of stages
+with a common horizon and a shared state constraint `q`. Write a stage as
+`q U (r && downstream)`, or `F (r && downstream)` for unconstrained reach.
+State rewards and constraints can be Boolean expressions of predicates.
+The downstream task can itself be a lattice of stages in this fragment. A
+missing downstream task has payoff +∞. A purely temporal target has reward +∞.
+The compiler checks that stage constraints have the same DAG representation.
+Using that same constraint throughout the downstream stages ensures the
+prefix monotonicity required by (6). Per-stage time windows are unsupported.
+
+For each active stage `i`, the compiler replaces its coordinate in the payoff
+lattice with its downstream task, recursively computes the game value of that
+entire residual lattice, and takes its minimum with the stage reward. The
+maximum of those terms is the reach target of a single game with constraint
+`q`. For example, popping `a` in `F (a && F b) || F c` leaves
+`V[F b || F c]` inside the term for `a`.
+
+Raw output applies the recurrence, reduces completed coordinates by lattice
+identities, and shares repeated residuals. Processed output also elides
+unit-reward wrappers around common-constraint payoffs, folds DAG constants,
+converts unconstrained reach-avoid nodes to reach nodes, and merges nested
+propositional minima. The backend solving each temporal node supplies the
+two-player dynamics, actions, and horizon.
+
+### Example graphs
+
+Each link opens the full DAG. Counts show reachable nodes, with the number of
+Bellman (reach or reach-avoid) nodes in parentheses.
+
+| Specification | Single-player | Raw game | Processed game |
+| --- | ---: | ---: | ---: |
+| `F (F a && F b) ∨ F (F c && F d)` | [19 (8)](examples/game-decomposition/pairs-single-player.svg) | [64 (16)](examples/game-decomposition/pairs-game-raw.svg) | [34 (9)](examples/game-decomposition/pairs-game-processed.svg) |
+| `F (F a ∨ F b) && F (F c ∨ F d)` | [16 (7)](examples/game-decomposition/choices-single-player.svg) | [36 (8)](examples/game-decomposition/choices-game-raw.svg) | [14 (3)](examples/game-decomposition/choices-game-processed.svg) |
+
+In the first specification, collecting `a` leaves `V[F b || (F c && F d)]`.
+The other pair remains available to the controller. To generate the single-player
+baseline for this formula, this branch allows valtr’s existing branchwise-max
+rule for disjunctions at the root. In the second specification, collecting either
+`a` or `b` leaves the same continuation, `V[F c || F d]`. The opposite order
+shares `V[F a || F b]`, giving two continuations and one root Bellman node.
+
+Regenerate all six graphs and their counts with
+`python scripts/compare_game_decompositions.py` from a valtr development
+environment with Graphviz installed.
+
 ## STL Syntax
 
 ### Boolean Operators

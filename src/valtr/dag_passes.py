@@ -104,8 +104,8 @@ class PassFoldConstBool(DagRewriter):
 
     def visit(self, rid: DAGId) -> DAGId:
         i = rid
-        # if i in self.memo:
-        #     return self.memo[i]
+        if i in self.memo:
+            return self.memo[i]
         n = self.src.nodes[i]
 
         match n:
@@ -461,7 +461,7 @@ class PassRAToR(DagRewriter):
             case _:
                 out = super().visit(rid)
 
-        # self.memo[i] = out
+        self.memo[i] = out
         return out
 
 
