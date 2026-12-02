@@ -120,6 +120,15 @@ the game candidate on a tie. This compares two candidates and makes no claim
 of global minimality. With `transform_dag=False` the output is the raw game
 expansion. Use `mode="game"` for adversarial play.
 
+Use `mode="game_first_staged"` to try one residual OR split at a time, starting
+from the processed game DAG and visiting continuations before their parents.
+A trial uses the same split at every reference to that residual. After the DAG
+passes run, the compiler accepts a trial if neither reachable node count grows
+and at least one of total nodes or Bellman nodes falls. It rescans after an
+accepted split. This greedy search can miss improvements requiring coordinated
+splits and repeats graph processing to account for sharing. With
+`transform_dag=False` it returns the raw theorem expansion.
+
 ### Example graphs
 
 Each link opens the full DAG. Counts show reachable nodes, with the number of

@@ -125,6 +125,7 @@ def test_game_first_against_direct_control_optimum(width, either_group):
         spec = "F(" + " && ".join(terms) + ")"
     game = to_dag(spec, mode="game")
     control = to_dag(spec, mode="game_first")
+    staged = to_dag(spec, mode="game_first_staged")
     # The controller chooses a trajectory. Goals can occur in distinct states.
     for k in range(len(names) + 1):
         for subset in combinations(names, k):
@@ -137,7 +138,7 @@ def test_game_first_against_direct_control_optimum(width, either_group):
                     payoffs.append(max(min(reward[n] for n in g) for g in groups))
                 else:
                     payoffs.append(min(max(reward[n] for n in g) for g in groups))
-            for compiled in (game, control):
+            for compiled in (game, control, staged):
                 assert game_value(*compiled, paths, controller_selects_path=True) == max(payoffs)
 
 
@@ -155,3 +156,20 @@ def test_game_first_split_is_specific_to_control():
     assert game_value(*compiled, paths, controller_selects_path=True) == 3
     assert game_value(*compiled, paths) == -1
     assert game_value(*to_dag(PAIRS, mode="game"), paths) == 2
+
+def test_staged_split_beats_both_uniform_choices():
+    from itertools import combinations
+    from valtr.dag_graphviz import _reachable
+
+    spec = "((F a || F b) && F c) || ((F d || F e) && F f)"
+    for mode, expected in [("game", (9, 42)), ("game_first", (8, 25)), ("game_first_staged", (6, 23))]:
+        dag, root = to_dag(spec, mode=mode)
+        reachable = _reachable(dag, root)
+        assert (sum(dag.nodes[i].is_temporal() for i in reachable), len(reachable)) == expected
+        for k in range(7):
+            for subset in combinations("abcdef", k):
+                rewards = dict(zip(subset, range(1, k + 1)))
+                a, b, c, d, e, f = (rewards.get(n, -1) for n in "abcdef")
+                path = [{n: v} for n, v in rewards.items()] or [{}]
+                payoff = max(min(max(a, b), c), min(max(d, e), f))
+                assert game_value(dag, root, [path], controller_selects_path=True) == payoff

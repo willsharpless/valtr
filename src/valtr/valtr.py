@@ -12,12 +12,26 @@ from valtr.tl_lexer import TLLexer
 from valtr.tl_parser import TLParser
 
 
+def _process_dag(dag, root):
+    for pass_cls in [PassFoldConstBool, PassRAToR, PassMergePropMin]:
+        changed = True
+        while changed:
+            root, dag, changed = pass_cls(dag).run(root)
+    return dag, root
+
+
+def _dag_cost(candidate):
+    dag, root = candidate
+    reachable = _reachable(dag, root)
+    return sum(dag.nodes[i].is_temporal() for i in reachable), len(reachable)
+
+
 def to_dag(
     spec: str, ir_filename: str | None = None, dag_filename: str | None = None,
-    transform_dag: bool = True, *, mode: Literal["single_player", "game", "game_first"] = "single_player",
+    transform_dag: bool = True, *, mode: Literal["single_player", "game", "game_first", "game_first_staged"] = "single_player",
 ):
     """Build a VDPPO value DAG. In game mode transform_dag=False keeps the raw theorem expansion."""
-    if mode not in ("single_player", "game", "game_first"):
+    if mode not in ("single_player", "game", "game_first", "game_first_staged"):
         raise ValueError(f"Unknown decomposition mode: {mode!r}")
     lexer = TLLexer()
     tokens = list(lexer.tokenize(spec))
@@ -43,25 +57,13 @@ def to_dag(
         candidates = [lower_ir_to_dag(ir, ir_root_id, transform=transform_dag)]
     else:
         candidates = game_candidates(
-            ir, ir_root_id, simplify=transform_dag, specialize=mode == "game_first" and transform_dag
+            ir, ir_root_id, simplify=transform_dag, specialize=mode == "game_first" and transform_dag,
+            condensation_cost=(lambda d, r: _dag_cost(_process_dag(d, r)))
+            if mode == "game_first_staged" and transform_dag else None,
         )
 
-    def processed_candidates():
-        for dag, root in candidates:
-            if mode == "single_player" or transform_dag:
-                for p_cls in [PassFoldConstBool, PassRAToR, PassMergePropMin]:
-                    changed = True
-                    while changed:
-                        root, dag, changed = p_cls(dag).run(root)
-            yield dag, root
-
-    def cost(candidate):
-        dag, root = candidate
-        reachable = _reachable(dag, root)
-        return sum(dag.nodes[i].is_temporal() for i in reachable), len(reachable)
-
-    outputs = processed_candidates()
-    value_tree_dag, dag_root = min(outputs, key=cost) if mode == "game_first" else next(outputs)
+    outputs = (_process_dag(d, r) for d, r in candidates) if mode == "single_player" or transform_dag else iter(candidates)
+    value_tree_dag, dag_root = min(outputs, key=_dag_cost) if mode == "game_first" else next(outputs)
 
     if dag_filename is not None:
         dag_dot = visualize_dag(value_tree_dag, dag_root, filename=dag_filename, view=False)

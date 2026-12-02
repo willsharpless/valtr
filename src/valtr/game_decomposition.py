@@ -7,7 +7,7 @@ from valtr.ir_builder import IRBuilder
 from valtr.reachability import DAGId, DagBuilder, LoweringError, lower_bool_leaf_expr_to_dag
 
 
-def game_candidates(ir: IRBuilder, root: IRId, *, simplify: bool, specialize: bool):
+def game_candidates(ir: IRBuilder, root: IRId, *, simplify: bool, specialize: bool, condensation_cost=None):
     """Yield the game DAG first, then its optional one-player specialization.
 
     Both roots use the same arena. Residual IR IDs identify payoff disjunctions
@@ -77,23 +77,55 @@ def game_candidates(ir: IRBuilder, root: IRId, *, simplify: bool, specialize: bo
         node = ir.nodes[rid]
         return lattice(node.kind, [pop(arg, selected) for arg in node.args])
 
+    # During a condensation trial, collect reachable OR residuals in postorder.
+    # Each IR ID represents the same decision for every parent that uses it.
+    chosen = set()
+    postorder = []
+
     @cache
     def value(rid: IRId, split: bool) -> DAGId:
         if rid == top:
             return infinity
         node = ir.nodes[rid]
-        if split and isinstance(node, Nary) and node.kind == NaryKind.OR:
+        is_disjunction = isinstance(node, Nary) and node.kind == NaryKind.OR
+        if is_disjunction and (split or rid in chosen):
             # sup_u max_i J_i(u) = max_i sup_u J_i(u)
-            return dag.max_n([value(arg, split=True) for arg in node.args])
+            return dag.max_n([value(arg, split) for arg in node.args])
         targets = []
         for selected in coordinates(rid):
             reward, _ = stages[selected]
             continuation = value(pop(rid, selected), split)
             targets.append(dag.min_n([reward, continuation]))
+        if condensation_cost is not None and is_disjunction:
+            postorder.append(rid)
         return dag.reachavoid(dag.max_n(targets), shared_q)
 
     root_payoff = payoff(root)
-    yield dag, value(root_payoff, split=False)
+    game_root = value(root_payoff, split=False)
+    if condensation_cost is not None:
+        best_cost = condensation_cost(dag, game_root)
+        best_root = game_root
+        pending = postorder.copy()
+        while pending:
+            # Try one change to the incumbent. Rescan after acceptance because
+            # newly exposed alternatives can introduce or retire residuals.
+            for residual in pending:
+                chosen.add(residual)
+                value.cache_clear()
+                postorder.clear()
+                trial = value(root_payoff, split=False)
+                cost = condensation_cost(dag, trial)
+                if cost != best_cost and all(n <= old for n, old in zip(cost, best_cost)):
+                    best_cost, best_root = cost, trial
+                    pending = postorder.copy()
+                    break
+                chosen.remove(residual)
+            else:
+                break
+        yield dag, best_root
+        return
+
+    yield dag, game_root
     if specialize:
         yield dag, value(root_payoff, split=True)
 
