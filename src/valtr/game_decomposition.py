@@ -7,8 +7,12 @@ from valtr.ir_builder import IRBuilder
 from valtr.reachability import DAGId, DagBuilder, LoweringError, lower_bool_leaf_expr_to_dag
 
 
-def lower_game_to_dag(ir: IRBuilder, root: IRId, *, simplify: bool) -> tuple[DagBuilder, DAGId]:
-    """Construct V[p] recursively. IR IDs denote payoffs, DAG IDs denote state functions."""
+def game_candidates(ir: IRBuilder, root: IRId, *, simplify: bool, specialize: bool):
+    """Yield the game DAG first, then its optional one-player specialization.
+
+    Both roots use the same arena. Residual IR IDs identify payoff disjunctions
+    even when theorem expansion has lowered their values to reach-avoid nodes.
+    """
     dag = DagBuilder()
     top = ir.const_bool(True, ir.nodes[root].span)
     infinity = dag.const(True)
@@ -74,15 +78,25 @@ def lower_game_to_dag(ir: IRBuilder, root: IRId, *, simplify: bool) -> tuple[Dag
         return lattice(node.kind, [pop(arg, selected) for arg in node.args])
 
     @cache
-    def value(rid: IRId) -> DAGId:
+    def value(rid: IRId, split: bool) -> DAGId:
         if rid == top:
             return infinity
+        node = ir.nodes[rid]
+        if split and isinstance(node, Nary) and node.kind == NaryKind.OR:
+            # sup_u max_i J_i(u) = max_i sup_u J_i(u)
+            return dag.max_n([value(arg, split=True) for arg in node.args])
         targets = []
         for selected in coordinates(rid):
             reward, _ = stages[selected]
-            continuation = value(pop(rid, selected))
+            continuation = value(pop(rid, selected), split)
             targets.append(dag.min_n([reward, continuation]))
         return dag.reachavoid(dag.max_n(targets), shared_q)
 
     root_payoff = payoff(root)
-    return dag, value(root_payoff)
+    yield dag, value(root_payoff, split=False)
+    if specialize:
+        yield dag, value(root_payoff, split=True)
+
+
+def lower_game_to_dag(ir: IRBuilder, root: IRId, *, simplify: bool) -> tuple[DagBuilder, DAGId]:
+    return next(game_candidates(ir, root, simplify=simplify, specialize=False))

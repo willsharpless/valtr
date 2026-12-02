@@ -104,6 +104,22 @@ converts unconstrained reach-avoid nodes to reach nodes, and merges nested
 propositional minima. The backend solving each temporal node supplies the
 two-player dynamics, actions, and horizon.
 
+### Game-first one-player decomposition
+
+Use `to_dag(spec, mode="game_first")` for deterministic one-player control on
+the same formula fragment as game mode. The compiler first constructs the
+Theorem 2 DAG. It retains each residual payoff expression and uses it to
+construct a second root in the same DAG arena. At a residual payoff OR it can
+compute each branch value separately because a supremum over controls commutes
+with a finite maximum. Conjunctions still use the reward-popping recurrence.
+A maximum inside an instantaneous state reward stays inside that reward.
+
+Both candidates undergo the usual DAG passes. The compiler selects the one
+with fewer reachable Bellman nodes, then fewer reachable total nodes, keeping
+the game candidate on a tie. This compares two candidates and makes no claim
+of global minimality. With `transform_dag=False` the output is the raw game
+expansion. Use `mode="game"` for adversarial play.
+
 ### Example graphs
 
 Each link opens the full DAG. Counts show reachable nodes, with the number of
@@ -121,7 +137,7 @@ rule for disjunctions at the root. In the second specification, collecting eithe
 `a` or `b` leaves the same continuation, `V[F c || F d]`. The opposite order
 shares `V[F a || F b]`, giving two continuations and one root Bellman node.
 
-Regenerate all six graphs and their counts with
+Regenerate the example graphs and their counts with
 `python scripts/compare_game_decompositions.py` from a valtr development
 environment with Graphviz installed.
 

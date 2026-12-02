@@ -1,7 +1,7 @@
 from typing import Literal
 
-from valtr.game_decomposition import lower_game_to_dag
-from valtr.dag_graphviz import visualize_dag
+from valtr.game_decomposition import game_candidates
+from valtr.dag_graphviz import _reachable, visualize_dag
 from valtr.dag_passes import PassFoldConstBool, PassRAToR, PassToMinGuard, PassAbsorbGU, PassMergePropMin
 from valtr.ir_builder import IRBuilder
 from valtr.ir_graphviz import visualize_ir
@@ -14,10 +14,10 @@ from valtr.tl_parser import TLParser
 
 def to_dag(
     spec: str, ir_filename: str | None = None, dag_filename: str | None = None,
-    transform_dag: bool = True, *, mode: Literal["single_player", "game"] = "single_player",
+    transform_dag: bool = True, *, mode: Literal["single_player", "game", "game_first"] = "single_player",
 ):
     """Build a VDPPO value DAG. In game mode transform_dag=False keeps the raw theorem expansion."""
-    if mode not in ("single_player", "game"):
+    if mode not in ("single_player", "game", "game_first"):
         raise ValueError(f"Unknown decomposition mode: {mode!r}")
     lexer = TLLexer()
     tokens = list(lexer.tokenize(spec))
@@ -39,16 +39,29 @@ def to_dag(
         dot_ir = visualize_ir(ir, ir_root_id, filename=ir_filename, view=False)
 
     # IR -> DAG
-    if mode == "game":
-        value_tree_dag, dag_root = lower_game_to_dag(ir, ir_root_id, simplify=transform_dag)
+    if mode == "single_player":
+        candidates = [lower_ir_to_dag(ir, ir_root_id, transform=transform_dag)]
     else:
-        value_tree_dag, dag_root = lower_ir_to_dag(ir, ir_root_id, transform=transform_dag)
+        candidates = game_candidates(
+            ir, ir_root_id, simplify=transform_dag, specialize=mode == "game_first" and transform_dag
+        )
 
-    if mode == "single_player" or transform_dag:
-        for p_cls in [PassFoldConstBool, PassRAToR, PassMergePropMin]:
-            changed = True
-            while changed:
-                dag_root, value_tree_dag, changed = p_cls(value_tree_dag).run(dag_root)
+    def processed_candidates():
+        for dag, root in candidates:
+            if mode == "single_player" or transform_dag:
+                for p_cls in [PassFoldConstBool, PassRAToR, PassMergePropMin]:
+                    changed = True
+                    while changed:
+                        root, dag, changed = p_cls(dag).run(root)
+            yield dag, root
+
+    def cost(candidate):
+        dag, root = candidate
+        reachable = _reachable(dag, root)
+        return sum(dag.nodes[i].is_temporal() for i in reachable), len(reachable)
+
+    outputs = processed_candidates()
+    value_tree_dag, dag_root = min(outputs, key=cost) if mode == "game_first" else next(outputs)
 
     if dag_filename is not None:
         dag_dot = visualize_dag(value_tree_dag, dag_root, filename=dag_filename, view=False)

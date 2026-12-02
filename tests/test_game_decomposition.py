@@ -11,7 +11,7 @@ PAIRS = "F (F a && F b) || F (F c && F d)"
 CHOICES = "F (F a || F b) && F (F c || F d)"
 
 
-def game_value(dag, root, paths, initial=None):
+def game_value(dag, root, paths, initial=None, *, controller_selects_path=False):
     """Tiny finite game: choose idle/play, disturbance selects a path, then forced moves."""
     states = [initial or {}]
     moves = [[]]
@@ -24,7 +24,7 @@ def game_value(dag, root, paths, initial=None):
         for position, rewards in enumerate(path):
             states.append(rewards)
             moves.append([[len(states)]] if position + 1 < len(path) else [])
-    moves[0] = [[idle], starts]
+    moves[0] = [[idle]] + ([[s] for s in starts] if controller_selects_path else [starts])
 
     @cache
     def evaluate(i, state):
@@ -109,3 +109,49 @@ def test_pop_keeps_other_stages_intact():
 def test_rejects_out_of_fragment_inputs(spec, reason):
     with pytest.raises(LoweringError, match=reason):
         to_dag(spec, mode="game")
+
+@pytest.mark.parametrize("width", [2, 3])
+@pytest.mark.parametrize("either_group", [False, True])
+def test_game_first_against_direct_control_optimum(width, either_group):
+    from itertools import combinations
+
+    names = "abcdef"[:2 * width]
+    groups = [names[:width], names[width:]]
+    if either_group:
+        terms = ["(" + " && ".join("F " + n for n in group) + ")" for group in groups]
+        spec = "F(" + " || ".join(terms) + ")"
+    else:
+        terms = ["F(" + " || ".join(group) + ")" for group in groups]
+        spec = "F(" + " && ".join(terms) + ")"
+    game = to_dag(spec, mode="game")
+    control = to_dag(spec, mode="game_first")
+    # The controller chooses a trajectory. Goals can occur in distinct states.
+    for k in range(len(names) + 1):
+        for subset in combinations(names, k):
+            paths = [[{n: i + 1} for i, n in enumerate(subset)] or [{}],
+                     [{names[0]: 4}, {names[-1]: 2}]]
+            payoffs = []
+            for path in paths:
+                reward = {n: max(s.get(n, -1) for s in path) for n in names}
+                if either_group:
+                    payoffs.append(max(min(reward[n] for n in g) for g in groups))
+                else:
+                    payoffs.append(min(max(reward[n] for n in g) for g in groups))
+            for compiled in (game, control):
+                assert game_value(*compiled, paths, controller_selects_path=True) == max(payoffs)
+
+
+def test_game_first_keeps_compact_game_graph_for_simple_disjunction():
+    spec = "F a || F b"
+    dag, root = to_dag(spec, mode="game_first")
+    assert isinstance(dag.nodes[root], DAGReach)
+    assert isinstance(dag.nodes[dag.nodes[root].reach], DAGMaxN)
+
+
+def test_game_first_split_is_specific_to_control():
+    compiled = to_dag(PAIRS, mode="game_first")
+    paths = [[{"a": 3}, {"b": 2}], [{"c": 4}, {"d": 3}]]
+    assert isinstance(compiled[0].nodes[compiled[1]], DAGMaxN)
+    assert game_value(*compiled, paths, controller_selects_path=True) == 3
+    assert game_value(*compiled, paths) == -1
+    assert game_value(*to_dag(PAIRS, mode="game"), paths) == 2

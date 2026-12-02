@@ -16,6 +16,7 @@ SPECS = {
 }
 VARIANTS = [
     ("single-player", "single_player", True),
+    ("game-first", "game_first", True),
     ("game-raw", "game", False),
     ("game-processed", "game", True),
 ]
