@@ -1,4 +1,4 @@
-"""Render the two Theorem 2 examples and report reachable DAG sizes."""
+"""Render the Theorem 2 examples and report reachable DAG sizes."""
 
 from pathlib import Path
 
@@ -9,6 +9,10 @@ from valtr.valtr import to_dag
 SPECS = {
     "pairs": "F (F a && F b) || F (F c && F d)",
     "choices": "F (F a || F b) && F (F c || F d)",
+    "reach-pairs": "F((F a && F b) || (F c && F d))",
+    "reach-triples": "F((F a && F b && F c) || (F d && F e && F f))",
+    "reach-two-choices": "F(F(a || b) && F(c || d))",
+    "reach-three-choices": "F(F(a || b || c) && F(d || e || f))",
 }
 VARIANTS = [
     ("single-player", "single_player", True),
