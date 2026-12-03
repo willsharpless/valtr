@@ -131,12 +131,29 @@ splits and repeats graph processing to account for sharing. With
 
 ### One-player edge-deletion subgraph
 
-`to_dag(spec, mode="game_subgraph")` constructs the processed game DAG and
-retains all first reward choices. After crediting a reward, it keeps only
-choices from that reward's group. It accepts disjoint OR branches, each an
-AND of unbounded reaches of individual atomic predicates, including redundant
-outer F wrappers. Unsupported shapes or overlapping groups raise
-`LoweringError`. This mode requires `transform_dag=True`.
+`to_dag(spec, mode="game_subgraph")` builds the processed two-player DAG and
+returns an edge-deletion subgraph that computes its deterministic one-player
+specialization. It accepts the same common-constraint payoff fragment as game
+mode and requires `transform_dag=True`.
+
+For an OR of AND groups of atomic reaches, the groups can overlap. Drop groups
+that contain another sufficient group, traverse the original graph once per
+remaining group, and take the union of their allowed edges at each shared
+maximum. After a reward shared by several groups, every compatible completion
+survives. Each group retains a witness for every order of its targets.
+Combining masks can restore paths from the original graph. Every retained
+path was available before pruning, so the one-player value is exact.
+
+For other supported payoffs, expand each reach target into ordered sequences
+of instantaneous rewards. When one sequence is a subsequence of another and
+its requirements at the matched positions are subsets of the other's
+conjuncts, the former dominates the latter. Its witness can use the same
+matched times and stops no later, under the same safety constraint. Keep one
+path for each undominated sequence and union their edges. Preserve a maximum
+used as a state reward or guard in its entirety. The implementation recognizes
+syntactic reward containment and makes no minimality claim. The general search
+can enumerate factorially many orders. Both methods build the full game DAG
+first, and a formula may yield no reduction.
 
 The output contains only reachable vertices, with a map back to the processed
 game graph. For example:
@@ -151,11 +168,19 @@ kept_edges = {(ids[i], ids[j]) for i, node in enumerate(sub.nodes) for j in node
 ```
 
 Unary maxima preserve original vertices when just one option survives. For
-two or more groups with sizes k_j, there are B = 1 + sum_j (2^k_j - 2)
+two or more **disjoint** groups with sizes k_j, there are B = 1 + sum_j (2^k_j - 2)
 reachable Bellman nodes and 2B + sum_j k_j 2^(k_j-1) total nodes.
 Construction currently pays the cost of materializing the full game graph.
 See the [two-pair subgraph](examples/game-decomposition/reach-pairs-subgraph.svg)
 and [two-triple subgraph](examples/game-decomposition/reach-triples-subgraph.svg).
+
+Examples with sharing (total nodes / Bellman nodes):
+
+| Payoff | Full game | One-player subgraph |
+| --- | --- | --- |
+| Either pair, sharing a | [17 / 5](examples/game-decomposition/shared-pairs-game-processed.svg) | [14 / 4](examples/game-decomposition/shared-pairs-subgraph.svg) |
+| Either triple, sharing a | [107 / 25](examples/game-decomposition/shared-triples-game-processed.svg) | [46 / 12](examples/game-decomposition/shared-triples-subgraph.svg) |
+| Two alternatives followed by a common reach under q | [15 / 4](examples/game-decomposition/shared-sequence-game-processed.svg) | [12 / 3](examples/game-decomposition/shared-sequence-subgraph.svg) |
 
 ### Example graphs
 

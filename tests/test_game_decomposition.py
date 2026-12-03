@@ -3,7 +3,7 @@ from math import inf
 
 import pytest
 
-from valtr.reachability import DAGConst, DAGMaxN, DAGMinN, DAGReach, DAGReachAvoid, DAGVar, LoweringError
+from valtr.reachability import DAGConst, DAGMaxN, DAGMinN, DAGNegate, DAGReach, DAGReachAvoid, DAGVar, LoweringError
 from valtr.valtr import to_dag
 
 
@@ -33,6 +33,8 @@ def game_value(dag, root, paths, initial=None, *, controller_selects_path=False)
                 return inf if v else -inf
             case DAGVar(name=name):
                 return states[state].get(name, -1)
+            case DAGNegate(arg=a):
+                return -evaluate(a, state)
             case DAGMinN(args=args):
                 return min(evaluate(a, state) for a in args)
             case DAGMaxN(args=args):
@@ -186,6 +188,14 @@ def test_commitment_subgraph_embedding(sizes):
     spec = "F(" + " || ".join(groups) + ")"
     game, root = to_dag(spec, mode="game")
     sub, subroot = to_dag(spec, mode="game_subgraph")
+    check_embedding(game, root, sub, subroot)
+    bellman = 1 + sum(2**k - 2 for k in sizes)
+    assert sum(n.is_temporal() for n in sub.nodes) == bellman
+    if len(sizes) > 1:
+        assert len(sub.nodes) == 2 * bellman + sum(k * 2**(k - 1) for k in sizes)
+
+
+def check_embedding(game, root, sub, subroot):
     ids = sub.game_node_ids
     assert len(set(ids)) == len(ids) == len(sub.nodes)
     assert ids[subroot] == root
@@ -199,15 +209,69 @@ def test_commitment_subgraph_embedding(sizes):
             assert children == set(original.children())
         if isinstance(node, DAGVar):
             assert node.name == original.name
-    bellman = 1 + sum(2**k - 2 for k in sizes)
-    assert sum(n.is_temporal() for n in sub.nodes) == bellman
-    if len(sizes) > 1:
-        assert len(sub.nodes) == 2 * bellman + sum(k * 2**(k - 1) for k in sizes)
+        if isinstance(node, DAGReachAvoid):
+            assert (ids[node.reach], ids[node.avoid]) == (original.reach, original.avoid)
 
 
-@pytest.mark.parametrize("spec", [
-    "(F a && F b) || (F a && F c)", "F(a || b)", "q U a", "F(a && F b)", "F_[1,2] a",
-])
-def test_commitment_subgraph_rejects_unproved_cases(spec):
-    with pytest.raises(LoweringError, match="game_subgraph"):
+@pytest.mark.parametrize("spec", ["F_[1,2] a", "(q U a) || (s U b)", "G a"])
+def test_subgraph_rejects_outside_game_fragment(spec):
+    with pytest.raises(LoweringError):
         to_dag(spec, mode="game_subgraph")
+
+
+def trajectory_payoff(expr, path, start=0):
+    """Direct quantitative finite-trace semantics, independent of DAG recursion."""
+    if isinstance(expr, str):
+        return path[start][expr]
+    op, *args = expr
+    if op == "!":
+        return -trajectory_payoff(args[0], path, start)
+    if op in ("&", "|"):
+        reduce = min if op == "&" else max
+        return reduce(trajectory_payoff(arg, path, start) for arg in args)
+    assert op == "U"
+    return max(min(trajectory_payoff(args[1], path, end),
+                   min(trajectory_payoff(args[0], path, i) for i in range(start, end + 1)))
+               for end in range(start, len(path)))
+
+
+def test_subgraph_direct_payoffs():
+    from itertools import permutations
+    from random import Random
+
+    def reach(r):
+        return ("U", "top", r)
+
+    def guarded(r):
+        return ("U", "q", r)
+
+    a, b, c, d, e = map(reach, "abcde")
+    common = ("|", "a", "b")
+    cases = [
+        ("(F a && F b) || (F a && F c)", ("|", ("&", a, b), ("&", a, c)), 4),
+        ("(F a && F b && F c) || (F a && F d && F e)", ("|", ("&", a, b, c), ("&", a, d, e)), 12),
+        ("(F a || F b) && (F a || F c)", ("&", ("|", a, b), ("|", a, c)), 3),
+        ("(q U (a && (q U b))) || (q U (c && (q U b)))",
+         ("|", guarded(("&", "a", guarded("b"))), guarded(("&", "c", guarded("b")))), 3),
+        ("(q U (a && (q U b))) || (q U b)", ("|", guarded(("&", "a", guarded("b"))), guarded("b")), 1),
+        ("((a || b) U (a || b)) || ((a || b) U (!c && ((a || b) U d)))",
+         ("|", ("U", common, common), ("U", common, ("&", ("!", "c"), ("U", common, "d")))), None),
+        ("F(a && F b) && F(b && F a)", ("&", reach(("&", "a", b)), reach(("&", "b", a))), None),
+        ("F(a || b)", reach(common), 1),
+    ]
+    rng = Random(718)
+    low = dict.fromkeys("abcdeq", -1) | {"top": inf}
+    traces = [[low | {name: 2, "q": 2} for name in order] for order in permutations("abcde")]
+    traces += [[{n: rng.randrange(-3, 4) for n in "abcdeq"} | {"top": inf} for _ in range(4)]
+               for _ in range(80)]
+    for spec, expr, bellman in cases:
+        game, root = to_dag(spec, mode="game")
+        sub, subroot = to_dag(spec, mode="game_subgraph")
+        check_embedding(game, root, sub, subroot)
+        if bellman is not None:
+            assert sum(n.is_temporal() for n in sub.nodes) == bellman
+        for trace in traces:
+            initial = trace[0]
+            # The extra controller action moves to an idle terminal with all predicates -1.
+            expected = max(trajectory_payoff(expr, trace), trajectory_payoff(expr, [initial, low]))
+            assert game_value(sub, subroot, [trace[1:]], initial, controller_selects_path=True) == expected

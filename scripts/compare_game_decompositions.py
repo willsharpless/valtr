@@ -14,6 +14,13 @@ SPECS = {
     "reach-two-choices": "F(F(a || b) && F(c || d))",
     "reach-three-choices": "F(F(a || b || c) && F(d || e || f))",
 }
+SHARED_SPECS = {
+    "shared-pairs": "(F a && F b) || (F a && F c)",
+    "shared-triples": "(F a && F b && F c) || (F a && F d && F e)",
+    "shared-choices": "(F a || F b) && (F a || F c)",
+    "shared-sequence": "(q U (a && (q U b))) || (q U (c && (q U b)))",
+    "dominated-sequence": "(q U (a && (q U b))) || (q U b)",
+}
 VARIANTS = [
     ("single-player", "single_player", True),
     ("game-first", "game_first", True),
@@ -26,9 +33,11 @@ def main():
     directory = Path(__file__).resolve().parents[1] / "examples" / "game-decomposition"
     directory.mkdir(parents=True, exist_ok=True)
     print("Specification  Variant        Nodes  Edges  Bellman nodes")
-    for name, spec in SPECS.items():
+    for name, spec in (SPECS | SHARED_SPECS).items():
         variants = VARIANTS
-        if name in ("pairs", "reach-pairs", "reach-triples"):
+        if name in SHARED_SPECS:
+            variants = [("game-processed", "game", True), ("subgraph", "game_subgraph", True)]
+        elif name in ("pairs", "reach-pairs", "reach-triples"):
             variants = [*variants, ("subgraph", "game_subgraph", True)]
         for variant, mode, process in variants:
             dag, root = to_dag(spec, mode=mode, transform_dag=process)
