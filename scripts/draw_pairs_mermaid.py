@@ -147,7 +147,7 @@ def panel(parent, dag, root, model, groups):
     return len(seen),sum(isinstance(dag.nodes[i],DAGReach) for i in seen),len(active)
 
 
-def draw(dag,root,model,stem,heading,stages,steps):
+def draw(dag,root,model,stem,heading,stages,steps,render_panel=panel):
     # Horizontal snapshots, with the equations for each transition immediately below.
     stride = WIDTH+28
     w,h = stride*len(stages)+30, HEIGHT+365
@@ -163,7 +163,7 @@ def draw(dag,root,model,stem,heading,stages,steps):
     for col,(title,groups) in enumerate(stages):
         x=28+col*stride
         g=add(sheet,"g",transform=f"translate({x} 150)")
-        n,b,e=panel(g,dag,root,model,groups)
+        n,b,e=render_panel(g,dag,root,model,groups)
         text(sheet,x,111,f"{col+1}.  {title}",23,True)
         text(sheet,x,139,f"{n} reachable nodes   /   {b} Bellman nodes   /   {e} edges",17)
     for i,(caption,eq,example) in enumerate(steps):
@@ -178,23 +178,27 @@ def draw(dag,root,model,stem,heading,stages,steps):
     subprocess.run(["rsvg-convert","--zoom","1.05","-o",path.with_suffix(".png"),path],check=True)
 
 
-if __name__=="__main__":
-    parser=argparse.ArgumentParser()
-    parser.add_argument("--renderer-dir",type=Path,default=Path.cwd())
-    args=parser.parse_args()
-    dag,root=to_dag(SPEC,mode="game")
-    model=layout(dag,root,args.renderer_dir)
+def draw_pair(dag, root, model, prefix, render_panel=panel):
     closed=("One-player subgraph",())
     opened=("Full two-player DAG",("ab","cd"))
-    draw(dag,root,model,"pairs-mermaid-pruning","Commit to the first credited pair",
+    draw(dag,root,model,prefix+"-pruning","Commit to the first credited pair",
          [opened,closed],[("1 → 2     Close switches at all four first-credit MAX nodes",
          r"G_x(0)=\max(K_x,H_x)\quad\longrightarrow\quad G_x(-\infty)=K_x,\qquad x\in\{a,b,c,d\}.",
-         r"z_{10}:\quad\max(b,z_6,z_9)\;\longrightarrow\;b.")])
-    draw(dag,root,model,"pairs-mermaid-growth","Restore the cross-pair options",
+         r"z_{10}:\quad\max(b,z_6,z_9)\;\longrightarrow\;b.")], render_panel)
+    draw(dag,root,model,prefix+"-growth","Restore the cross-pair options",
          [closed,("Open switches after a or b",("ab",)),opened],
          [("1 → 2     Open switches after a or b",
            r"x\in\{a,b\}:\quad K_x\;\longrightarrow\;G_x(\delta)\;\longrightarrow\;\max(K_x,H_x).",
            r"z_{10}:\quad b\;\longrightarrow\;\max(b,z_6,z_9)."),
           ("2 → 3     Open switches after c or d",
            r"x\in\{c,d\}:\quad K_x\;\longrightarrow\;G_x(\delta)\;\longrightarrow\;\max(K_x,H_x).",
-           r"z_{24}:\quad d\;\longrightarrow\;\max(d,z_{22},z_{23}).")])
+           r"z_{24}:\quad d\;\longrightarrow\;\max(d,z_{22},z_{23}).")], render_panel)
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--renderer-dir",type=Path,default=Path.cwd())
+    args=parser.parse_args()
+    dag,root=to_dag(SPEC,mode="game")
+    model=layout(dag,root,args.renderer_dir)
+    draw_pair(dag,root,model,"pairs-mermaid")

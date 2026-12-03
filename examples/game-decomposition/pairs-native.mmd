@@ -1,0 +1,138 @@
+%%{init: {"theme":"base","htmlLabels":true,"flowchart":{"padding":8,"diagramPadding":48},"themeVariables":{"background":"#FFFFFF00","fontFamily":"JetBrains Mono, Roboto Mono, Menlo, Consolas, monospace","edgeLabelBackground":"#FFFFFF","lineColor":"#2c3e50","defaultLinkColor":"#2c3e50"},"themeCSS":".edgeLabel rect { fill: #FFFFFF !important; stroke: #2c3e50 !important; stroke-width: 1px !important; rx: 999px; ry: 999px; } .edgeLabel span, .edgeLabel p { background: transparent !important; } .edgeLabel foreignObject { background: transparent !important; } .labelBkg { fill: #FFFFFF !important; } .flowchart-link, .edgePath path, .edge-thickness-normal, .edge-thickness-thick { stroke: #2c3e50 !important; stroke-width: 2.25px !important; fill: none !important; } .arrowheadPath { stroke: #2c3e50 !important; stroke-width: 2.25px !important; fill: #2c3e50 !important; } svg { background-color: transparent; }"}%%
+flowchart TD
+    n0@{ shape: rectangle, label: "'a'" }
+    n1@{ shape: rectangle, label: "'b'" }
+    n2@{ shape: rectangle, label: "'c'" }
+    n3@{ shape: rectangle, label: "'d'" }
+    n4@{ shape: rounded, label: "max" }
+    n5@{ shape: rounded, label: "reach Value (n.5)" }
+    n6@{ shape: rounded, label: "min" }
+    n7@{ shape: rounded, label: "max" }
+    n8@{ shape: rounded, label: "reach Value (n.8)" }
+    n9@{ shape: rounded, label: "min" }
+    n10@{ shape: rounded, label: "max" }
+    n11@{ shape: rounded, label: "reach Value (n.11)" }
+    n12@{ shape: rounded, label: "min" }
+    n13@{ shape: rounded, label: "max" }
+    n14@{ shape: rounded, label: "reach Value (n.14)" }
+    n15@{ shape: rounded, label: "min" }
+    n16@{ shape: rounded, label: "max" }
+    n17@{ shape: rounded, label: "reach Value (n.17)" }
+    n18@{ shape: rounded, label: "min" }
+    n19@{ shape: rounded, label: "max" }
+    n20@{ shape: rounded, label: "reach Value (n.20)" }
+    n21@{ shape: rounded, label: "min" }
+    n22@{ shape: rounded, label: "min" }
+    n23@{ shape: rounded, label: "min" }
+    n24@{ shape: rounded, label: "max" }
+    n25@{ shape: rounded, label: "reach Value (n.25)" }
+    n26@{ shape: rounded, label: "min" }
+    n27@{ shape: rounded, label: "min" }
+    n28@{ shape: rounded, label: "min" }
+    n29@{ shape: rounded, label: "max" }
+    n30@{ shape: rounded, label: "reach Value (n.30)" }
+    n31@{ shape: rounded, label: "min" }
+    n32@{ shape: rounded, label: "max" }
+    n33@{ shape: rounded, label: "reach Value (n.33)" }
+    n4 ==> n1
+    n4 ==> n3
+    n5 ==> n4
+    n6 ==> n2
+    n6 ==> n5
+    n7 ==> n1
+    n7 ==> n2
+    n8 ==> n7
+    n9 ==> n3
+    n9 ==> n8
+    n10 ==> n1
+    n10 ==> n6
+    n10 ==> n9
+    n11 ==> n10
+    n12 ==> n0
+    n12 ==> n11
+    n13 ==> n0
+    n13 ==> n3
+    n14 ==> n13
+    n15 ==> n2
+    n15 ==> n14
+    n16 ==> n0
+    n16 ==> n2
+    n17 ==> n16
+    n18 ==> n3
+    n18 ==> n17
+    n19 ==> n0
+    n19 ==> n15
+    n19 ==> n18
+    n20 ==> n19
+    n21 ==> n1
+    n21 ==> n20
+    n22 ==> n0
+    n22 ==> n5
+    n23 ==> n1
+    n23 ==> n14
+    n24 ==> n3
+    n24 ==> n22
+    n24 ==> n23
+    n25 ==> n24
+    n26 ==> n2
+    n26 ==> n25
+    n27 ==> n0
+    n27 ==> n8
+    n28 ==> n1
+    n28 ==> n17
+    n29 ==> n2
+    n29 ==> n27
+    n29 ==> n28
+    n30 ==> n29
+    n31 ==> n3
+    n31 ==> n30
+    n32 ==> n12
+    n32 ==> n21
+    n32 ==> n26
+    n32 ==> n31
+    n33 ==> n32
+    class n0 var;
+    class n1 var;
+    class n2 var;
+    class n3 var;
+    class n4 max;
+    class n5 reach;
+    class n6 min;
+    class n7 max;
+    class n8 reach;
+    class n9 min;
+    class n10 max;
+    class n11 reach;
+    class n12 min;
+    class n13 max;
+    class n14 reach;
+    class n15 min;
+    class n16 max;
+    class n17 reach;
+    class n18 min;
+    class n19 max;
+    class n20 reach;
+    class n21 min;
+    class n22 min;
+    class n23 min;
+    class n24 max;
+    class n25 reach;
+    class n26 min;
+    class n27 min;
+    class n28 min;
+    class n29 max;
+    class n30 reach;
+    class n31 min;
+    class n32 max;
+    class n33 reach;
+    classDef const fill:#95a5a688,stroke:#95a5a6,color:#111111,stroke-width:5px,font-size:25px;
+    classDef var fill:#FFFFFF88,stroke:#FFFFFF,color:#111111,stroke-width:5px,font-size:20px;
+    classDef min fill:#E9E0C488,stroke:#E9E0C4,color:#FFFFFF,stroke-width:5px,font-size:15px;
+    classDef max fill:#D8CCA388,stroke:#D8CCA3,color:#FFFFFF,stroke-width:5px,font-size:15px;
+    classDef reachavoid fill:#1B5B9388,stroke:#1B5B93,color:#FFFFFF,stroke-width:5px,font-size:25px;
+    classDef avoid fill:#CD3A3A88,stroke:#CD3A3A,color:#FFFFFF,stroke-width:5px,font-size:25px;
+    classDef reach fill:#1B5B9388,stroke:#1B5B93,color:#FFFFFF,stroke-width:5px,font-size:25px;
+    classDef gu fill:#3AA65588,stroke:#3AA655,color:#111111,stroke-width:5px,font-size:25px;
+    classDef gumin fill:#3AA65588,stroke:#3AA655,color:#111111,stroke-width:5px,font-size:15px;
+    classDef negate fill:#B98EC888,stroke:#B98EC8,color:#FFFFFF,stroke-width:5px,font-size:15px;
+    style n33 stroke:#1B5B93,stroke-width:8px;
