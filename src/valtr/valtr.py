@@ -1,5 +1,6 @@
 from typing import Literal
 
+from valtr.commit_subgraph import commit_subgraph, reach_groups
 from valtr.game_decomposition import game_candidates
 from valtr.dag_graphviz import _reachable, visualize_dag
 from valtr.dag_passes import PassFoldConstBool, PassRAToR, PassToMinGuard, PassAbsorbGU, PassMergePropMin
@@ -28,10 +29,10 @@ def _dag_cost(candidate):
 
 def to_dag(
     spec: str, ir_filename: str | None = None, dag_filename: str | None = None,
-    transform_dag: bool = True, *, mode: Literal["single_player", "game", "game_first", "game_first_staged"] = "single_player",
+    transform_dag: bool = True, *, mode: Literal["single_player", "game", "game_first", "game_first_staged", "game_subgraph"] = "single_player",
 ):
     """Build a VDPPO value DAG. In game mode transform_dag=False keeps the raw theorem expansion."""
-    if mode not in ("single_player", "game", "game_first", "game_first_staged"):
+    if mode not in ("single_player", "game", "game_first", "game_first_staged", "game_subgraph"):
         raise ValueError(f"Unknown decomposition mode: {mode!r}")
     lexer = TLLexer()
     tokens = list(lexer.tokenize(spec))
@@ -52,6 +53,11 @@ def to_dag(
     if ir_filename is not None:
         dot_ir = visualize_ir(ir, ir_root_id, filename=ir_filename, view=False)
 
+    if mode == "game_subgraph":
+        if not transform_dag:
+            raise ValueError("game_subgraph masks the processed game DAG and requires transform_dag=True")
+        groups = reach_groups(ir, ir_root_id)
+
     # IR -> DAG
     if mode == "single_player":
         candidates = [lower_ir_to_dag(ir, ir_root_id, transform=transform_dag)]
@@ -64,6 +70,9 @@ def to_dag(
 
     outputs = (_process_dag(d, r) for d, r in candidates) if mode == "single_player" or transform_dag else iter(candidates)
     value_tree_dag, dag_root = min(outputs, key=_dag_cost) if mode == "game_first" else next(outputs)
+
+    if mode == "game_subgraph":
+        value_tree_dag, dag_root = commit_subgraph(value_tree_dag, dag_root, groups)
 
     if dag_filename is not None:
         dag_dot = visualize_dag(value_tree_dag, dag_root, filename=dag_filename, view=False)

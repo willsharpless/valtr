@@ -129,6 +129,34 @@ accepted split. This greedy search can miss improvements requiring coordinated
 splits and repeats graph processing to account for sharing. With
 `transform_dag=False` it returns the raw theorem expansion.
 
+### One-player edge-deletion subgraph
+
+`to_dag(spec, mode="game_subgraph")` constructs the processed game DAG and
+retains all first reward choices. After crediting a reward, it keeps only
+choices from that reward's group. It accepts disjoint OR branches, each an
+AND of unbounded reaches of individual atomic predicates, including redundant
+outer F wrappers. Unsupported shapes or overlapping groups raise
+`LoweringError`. This mode requires `transform_dag=True`.
+
+The output contains only reachable vertices, with a map back to the processed
+game graph. For example:
+
+```python
+spec = "F((F a && F b) || (F c && F d))"
+game, root = to_dag(spec, mode="game")
+sub, subroot = to_dag(spec, mode="game_subgraph")
+ids = sub.game_node_ids
+assert ids[subroot] == root
+kept_edges = {(ids[i], ids[j]) for i, node in enumerate(sub.nodes) for j in node.children()}
+```
+
+Unary maxima preserve original vertices when just one option survives. For
+two or more groups with sizes k_j, there are B = 1 + sum_j (2^k_j - 2)
+reachable Bellman nodes and 2B + sum_j k_j 2^(k_j-1) total nodes.
+Construction currently pays the cost of materializing the full game graph.
+See the [two-pair subgraph](examples/game-decomposition/reach-pairs-subgraph.svg)
+and [two-triple subgraph](examples/game-decomposition/reach-triples-subgraph.svg).
+
 ### Example graphs
 
 Each link opens the full DAG. Counts show reachable nodes, with the number of

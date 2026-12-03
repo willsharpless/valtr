@@ -126,6 +126,9 @@ def test_game_first_against_direct_control_optimum(width, either_group):
     game = to_dag(spec, mode="game")
     control = to_dag(spec, mode="game_first")
     staged = to_dag(spec, mode="game_first_staged")
+    compiled_modes = [game, control, staged]
+    if either_group:
+        compiled_modes.append(to_dag(spec, mode="game_subgraph"))
     # The controller chooses a trajectory. Goals can occur in distinct states.
     for k in range(len(names) + 1):
         for subset in combinations(names, k):
@@ -138,7 +141,7 @@ def test_game_first_against_direct_control_optimum(width, either_group):
                     payoffs.append(max(min(reward[n] for n in g) for g in groups))
                 else:
                     payoffs.append(min(max(reward[n] for n in g) for g in groups))
-            for compiled in (game, control, staged):
+            for compiled in compiled_modes:
                 assert game_value(*compiled, paths, controller_selects_path=True) == max(payoffs)
 
 
@@ -173,3 +176,38 @@ def test_staged_split_beats_both_uniform_choices():
                 path = [{n: v} for n, v in rewards.items()] or [{}]
                 payoff = max(min(max(a, b), c), min(max(d, e), f))
                 assert game_value(dag, root, [path], controller_selects_path=True) == payoff
+
+@pytest.mark.parametrize("sizes", [(1,), (2, 2), (3, 3), (1, 2, 3), (2, 2, 2)])
+def test_commitment_subgraph_embedding(sizes):
+    from string import ascii_lowercase
+
+    names = iter(ascii_lowercase)
+    groups = ["(" + " && ".join("F " + next(names) for _ in range(k)) + ")" for k in sizes]
+    spec = "F(" + " || ".join(groups) + ")"
+    game, root = to_dag(spec, mode="game")
+    sub, subroot = to_dag(spec, mode="game_subgraph")
+    ids = sub.game_node_ids
+    assert len(set(ids)) == len(ids) == len(sub.nodes)
+    assert ids[subroot] == root
+    for i, node in enumerate(sub.nodes):
+        original = game.nodes[ids[i]]
+        assert type(original) is type(node)
+        children = {ids[j] for j in node.children()}
+        if isinstance(node, DAGMaxN):
+            assert children and children <= set(original.children())
+        else:
+            assert children == set(original.children())
+        if isinstance(node, DAGVar):
+            assert node.name == original.name
+    bellman = 1 + sum(2**k - 2 for k in sizes)
+    assert sum(n.is_temporal() for n in sub.nodes) == bellman
+    if len(sizes) > 1:
+        assert len(sub.nodes) == 2 * bellman + sum(k * 2**(k - 1) for k in sizes)
+
+
+@pytest.mark.parametrize("spec", [
+    "(F a && F b) || (F a && F c)", "F(a || b)", "q U a", "F(a && F b)", "F_[1,2] a",
+])
+def test_commitment_subgraph_rejects_unproved_cases(spec):
+    with pytest.raises(LoweringError, match="game_subgraph"):
+        to_dag(spec, mode="game_subgraph")

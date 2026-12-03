@@ -27,7 +27,10 @@ def main():
     directory.mkdir(parents=True, exist_ok=True)
     print("Specification  Variant        Nodes  Edges  Bellman nodes")
     for name, spec in SPECS.items():
-        for variant, mode, process in VARIANTS:
+        variants = VARIANTS
+        if name in ("pairs", "reach-pairs", "reach-triples"):
+            variants = [*variants, ("subgraph", "game_subgraph", True)]
+        for variant, mode, process in variants:
             dag, root = to_dag(spec, mode=mode, transform_dag=process)
             nodes = [dag.nodes[i] for i in _reachable(dag, root)]
             edges = sum(len(n.children()) for n in nodes)
